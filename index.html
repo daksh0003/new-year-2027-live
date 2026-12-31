@@ -61,7 +61,7 @@ button[hidden]{display:none!important}#musicFile{margin-bottom:8px}#musicToggle{
 <label for="personMessage">Your animated message</label><textarea id="personMessage" rows="3" maxlength="500" placeholder="Write your New Year message..."></textarea>
 <label for="videoFile">Add a video from your device</label><input type="file" id="videoFile" accept="video/*">
 <label for="musicFile">Background song (MP3 / audio)</label><input type="file" id="musicFile" accept="audio/*"><button class="secondary" id="removeMusic" type="button">Remove song</button>
-<p id="sizeStatus" role="status">Final file limit: 10 MB</p>
+<p id="sizeStatus" role="status">Final file limit: 50 MB</p>
 <div class="actions"><button class="primary" id="apply">Apply changes</button><button class="secondary" id="cancel">Close</button><button class="secondary" id="removeVideo">Remove video</button></div>
 </dialog>
 <script>
@@ -85,16 +85,16 @@ document.getElementById('edit').onclick=()=>{pendingFile=null;pendingMusic=null;
 document.getElementById('videoFile').onchange=e=>{pendingFile=e.target.files[0]||null};
 document.getElementById('cancel').onclick=()=>editor.close();
 document.getElementById('removeVideo').onclick=()=>{video.pause();video.removeAttribute('src');video.load();video.hidden=true;if(videoUrl)URL.revokeObjectURL(videoUrl);videoUrl=null;currentVideoData="";pendingFile=null;document.getElementById('videoFile').value=''};
-const MAX_BYTES=10000000;
+const MAX_BYTES=50000000;
 const sizeStatus=document.getElementById('sizeStatus');
 function mediaBytes(value){return typeof value==='string'?Math.floor(value.length*.75):value?.size||0}
 function selectedBytes(){return mediaBytes(pendingFile||currentVideoData)+mediaBytes(pendingMusic||musicData)}
-function updateSize(){let mb=selectedBytes()/1000000;sizeStatus.textContent='Selected media: '+mb.toFixed(2)+' MB. Final HTML limit: 10 MB (about 7 MB media).';}
+function updateSize(){let mb=selectedBytes()/1000000;sizeStatus.textContent='Selected media: '+mb.toFixed(2)+' MB. Final HTML limit: 50 MB (about 37 MB media).';}
 document.getElementById('videoFile').addEventListener('change',updateSize);
 document.getElementById('musicFile').addEventListener('change',updateSize);
 document.getElementById('edit').addEventListener('click',updateSize);
 document.getElementById('apply').onclick=()=>{
-if(selectedBytes()>7400000){sizeStatus.textContent='Too large. Choose a smaller video or song to keep the final file under 10 MB.';return}
+if(selectedBytes()>37000000){sizeStatus.textContent='Too large. Choose a smaller video or song to keep the final file under 50 MB.';return}
 let name=document.getElementById('personName').value.trim(), msg=document.getElementById('personMessage').value.trim();
 let ded=document.getElementById('dedication');ded.textContent=name?'For '+name+' ✨':'';ded.hidden=!name;ded.style.animation='none';void ded.offsetWidth;ded.style.animation='';
 let message=document.getElementById('message');message.textContent=msg||'A new chapter awaits. May your year sparkle with joy, love, and unforgettable moments.';message.style.animation='none';void message.offsetWidth;message.style.animation='';
@@ -129,7 +129,7 @@ clone.querySelector('#share').disabled=false;clone.querySelector('#share').textC
 let node=document.createElement('script');node.id='savedCelebration';node.type='application/json';node.textContent=JSON.stringify(state).replace(/</g,String.fromCharCode(92)+'u003c');
 clone.querySelector('body').prepend(node);
 let file=new File(['<!DOCTYPE html>\n'+clone.outerHTML],'New-Year-2027.html',{type:'text/html'});
-if(file.size>MAX_BYTES){alert('Final file exceeds 10 MB. Choose a smaller video or song and try again.');return}
+if(file.size>MAX_BYTES){alert('Final file exceeds 50 MB. Choose a smaller video or song and try again.');return}
 if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:'Happy New Year 2027'});return}catch(e){if(e.name==='AbortError')return}}
 let url=URL.createObjectURL(file),a=document.createElement('a');a.href=url;a.download=file.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
 }catch(e){alert('Could not save the page. Try a smaller video or song.')}finally{this.disabled=false;this.textContent=old}
