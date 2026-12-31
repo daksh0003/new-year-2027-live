@@ -64,6 +64,7 @@ button[hidden]{display:none!important}#musicFile{margin-bottom:8px}#musicToggle{
 <p id="sizeStatus" role="status">Final file limit: 50 MB</p>
 <div class="actions"><button class="primary" id="apply">Apply changes</button><button class="secondary" id="cancel">Close</button><button class="secondary" id="removeVideo">Remove video</button></div>
 </dialog>
+<dialog id="exportBox"><h2>File ready ✨</h2><p id="exportStatus" role="status"></p><div class="actions"><button class="primary" id="downloadExport">Download HTML</button><button class="secondary" id="shareExport">Share file</button><button class="secondary" id="closeExport">Close</button></div></dialog>
 <script>
 const skyline=document.getElementById('buildings');let path='M0 250 ';let seed=17;function rnd(){seed=(seed*16807)%2147483647;return (seed-1)/2147483646}for(let x=0;x<1440;){let w=18+rnd()*44,h=22+rnd()*115,y=250-h;path+='L'+x+' 250 V'+y+' h'+w+' V250 ';x+=w+3+rnd()*9}path+='L1440 250 Z';skyline.setAttribute('d',path);document.getElementById('lights').setAttribute('d',path);
 const canvas=document.getElementById('fireworks'),ctx=canvas.getContext('2d');let W,H,particles=[],last=0,enabled=false,audioCtx;const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -116,24 +117,71 @@ if(saved.video){currentVideoData=saved.video;video.src=saved.video;video.hidden=
 if(saved.video||saved.music)document.getElementById('playMedia').hidden=false;
 }catch(e){console.error(e)}}
 function asDataUrl(file){return new Promise((resolve,reject)=>{let r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(file)})}
+let preparedBlob=null,preparedUrl=null;
+function mediaParts(value,kind){
+ if(!value)return [];
+ if(typeof value==='string')return [JSON.stringify(value)];
+ const mime=/^[a-z0-9.+-]+\/[a-z0-9.+-]+$/i.test(value.type)?value.type:(kind==='video'?'video/mp4':'audio/mpeg');
+ return (async()=>{
+  let parts=['"data:'+mime+';base64,'];
+  const step=196608;
+  for(let offset=0;offset<value.size;offset+=step){
+   let bytes=new Uint8Array(await value.slice(offset,offset+step).arrayBuffer()),binary='';
+   for(let i=0;i<bytes.length;i++)binary+=String.fromCharCode(bytes[i]);
+   parts.push(btoa(binary));
+  }
+  parts.push('"');return parts;
+ })();
+}
+async function prepareExport(){
+ const meta={readOnly:true,name:document.getElementById('personName').value.trim(),message:document.getElementById('personMessage').value.trim()};
+ let template;
+ if(location.protocol==='https:'||location.protocol==='http:'){
+  try{let response=await fetch(location.pathname,{cache:'no-store'});if(response.ok)template=await response.text()}catch(e){}
+ }
+ if(!template){
+  let clone=document.documentElement.cloneNode(true);
+  clone.querySelectorAll('#savedCelebration').forEach(n=>n.remove());
+  clone.querySelectorAll('dialog').forEach(n=>n.removeAttribute('open'));
+  clone.querySelectorAll('video,audio').forEach(n=>n.removeAttribute('src'));
+  let share=clone.querySelector('#share');share.disabled=false;share.textContent='↗ Save / Share';
+  template='<!DOCTYPE html>\n'+clone.outerHTML;
+ }
+ let match=/<body\b[^>]*>/i.exec(template);
+ if(!match)throw Error('Page template unavailable');
+ let split=match.index+match[0].length;
+ let json=JSON.stringify(meta).slice(0,-1).replace(/</g,String.fromCharCode(92)+'u003c');
+ let vp=await mediaParts(currentVideoData,'video'),mp=await mediaParts(musicData,'audio');
+ let blob=new Blob([template.slice(0,split),'<script id="savedCelebration" type="application/json">',json,',"video":',...(vp.length?vp:['""']),',"music":',...(mp.length?mp:['""']),'}','</scr'+'ipt>',template.slice(split)],{type:'text/html'});
+ if(blob.size>MAX_BYTES)throw Error('Final file exceeds 50 MB');
+ return blob;
+}
+const exportBox=document.getElementById('exportBox');
 document.getElementById('share').onclick=async function(){
-this.disabled=true;let old=this.textContent;this.textContent='Preparing…';
-try{
-let data=typeof currentVideoData==='string'?currentVideoData:await asDataUrl(currentVideoData);
-let song=typeof musicData==='string'?musicData:await asDataUrl(musicData);
-let state={readOnly:true,music:song,name:document.getElementById('personName').value.trim(),message:document.getElementById('personMessage').value.trim(),video:data};
-let clone=document.documentElement.cloneNode(true);
-clone.querySelectorAll('#savedCelebration').forEach(n=>n.remove());
-clone.querySelectorAll('dialog').forEach(n=>n.removeAttribute('open'));
-clone.querySelector('#share').disabled=false;clone.querySelector('#share').textContent='↗ Save / Share';
-let node=document.createElement('script');node.id='savedCelebration';node.type='application/json';node.textContent=JSON.stringify(state).replace(/</g,String.fromCharCode(92)+'u003c');
-clone.querySelector('body').prepend(node);
-let file=new File(['<!DOCTYPE html>\n'+clone.outerHTML],'New-Year-2027.html',{type:'text/html'});
-if(file.size>MAX_BYTES){alert('Final file exceeds 50 MB. Choose a smaller video or song and try again.');return}
-if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:'Happy New Year 2027'});return}catch(e){if(e.name==='AbortError')return}}
-let url=URL.createObjectURL(file),a=document.createElement('a');a.href=url;a.download=file.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
-}catch(e){alert('Could not save the page. Try a smaller video or song.')}finally{this.disabled=false;this.textContent=old}
+ this.disabled=true;let old=this.textContent;this.textContent='Preparing…';
+ try{
+  preparedBlob=await prepareExport();
+  if(preparedUrl)URL.revokeObjectURL(preparedUrl);
+  preparedUrl=URL.createObjectURL(preparedBlob);
+  document.getElementById('exportStatus').textContent=(preparedBlob.size/1000000).toFixed(2)+' MB. '+(preparedBlob.size>=10000000?'WhatsApp preview may refuse files this large. Use a smaller video/song for a file under 10 MB.':'This file is under 10 MB.');
+  exportBox.showModal();
+ }catch(e){alert(e.message==='Final file exceeds 50 MB'?e.message:'Could not prepare the file on this device. Try a smaller video or song.')}
+ finally{this.disabled=false;this.textContent=old}
 };
+document.getElementById('downloadExport').onclick=()=>{
+ if(!preparedUrl)return;
+ let a=document.createElement('a');a.href=preparedUrl;a.download='New-Year-2027.html';document.body.appendChild(a);a.click();a.remove();
+};
+document.getElementById('shareExport').onclick=async()=>{
+ if(!preparedBlob)return;
+ try{
+  let f=new File([preparedBlob],'New-Year-2027.html',{type:'text/html'});
+  if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:'Happy New Year 2027'});return}
+ }catch(e){if(e.name==='AbortError')return}
+ document.getElementById('downloadExport').click();
+};
+document.getElementById('closeExport').onclick=()=>exportBox.close();
+exportBox.addEventListener('close',()=>{if(preparedUrl)URL.revokeObjectURL(preparedUrl);preparedUrl=null;preparedBlob=null});
 
 document.getElementById('musicFile').onchange=e=>{pendingMusic=e.target.files[0]||null};
 document.getElementById('removeMusic').onclick=()=>{music.pause();music.removeAttribute('src');music.load();musicButton.hidden=true;musicData="";pendingMusic=null;if(musicUrl)URL.revokeObjectURL(musicUrl);musicUrl=null;document.getElementById('musicFile').value=''};
