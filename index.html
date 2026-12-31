@@ -50,7 +50,7 @@ button[hidden]{display:none!important}#musicFile{margin-bottom:8px}#musicToggle{
 <div class="unit"><div class="num" id="minutes">00</div><div class="label">Minutes</div></div>
 <div class="unit"><div class="num" id="seconds">00</div><div class="label">Seconds</div></div>
 </div>
-<div class="actions"><button class="primary" id="celebrate">✦ &nbsp; Celebrate now</button><button class="secondary" id="wish">Read a wish</button><button class="secondary" id="edit">✎ Personalize</button><button class="secondary" id="share">↗ Save / Share</button><button class="primary" id="playMedia" hidden>▶ Play media</button><button class="secondary" id="musicToggle" hidden>♫ Play music</button><button class="secondary" id="replay">▷ Replay intro</button></div>
+<div class="actions"><button class="primary" id="celebrate">✦ &nbsp; Celebrate now</button><button class="secondary" id="wish">Read a wish</button><button class="secondary" id="edit">✎ Personalize</button><button class="secondary" id="share">↗ Save / Share</button><button class="secondary" id="makeVideo">🎬 WhatsApp video</button><button class="primary" id="playMedia" hidden>▶ Play media</button><button class="secondary" id="musicToggle" hidden>♫ Play music</button><button class="secondary" id="replay">▷ Replay intro</button></div>
 </main>
 <footer><span>✧ &nbsp; New beginnings</span><span>Made for celebration</span></footer>
 </div>
@@ -65,6 +65,7 @@ button[hidden]{display:none!important}#musicFile{margin-bottom:8px}#musicToggle{
 <div class="actions"><button class="primary" id="apply">Apply changes</button><button class="secondary" id="cancel">Close</button><button class="secondary" id="removeVideo">Remove video</button></div>
 </dialog>
 <dialog id="exportBox"><h2>File ready ✨</h2><p id="exportStatus" role="status"></p><div class="actions"><button class="primary" id="downloadExport">Download HTML</button><button class="secondary" id="shareExport">Share file</button><button class="secondary" id="closeExport">Close</button></div></dialog>
+<dialog id="videoExportBox"><h2>WhatsApp video</h2><p id="videoExportStatus" role="status">Create a greeting video with your message and selected media. Recording takes up to 20 seconds.</p><div class="actions"><button class="primary" id="recordGreeting">Create video</button><button class="primary" id="sendGreeting" hidden>Share video</button><button class="secondary" id="downloadGreeting" hidden>Download video</button><button class="secondary" id="closeVideoExport">Close</button></div></dialog>
 <script>
 const skyline=document.getElementById('buildings');let path='M0 250 ';let seed=17;function rnd(){seed=(seed*16807)%2147483647;return (seed-1)/2147483646}for(let x=0;x<1440;){let w=18+rnd()*44,h=22+rnd()*115,y=250-h;path+='L'+x+' 250 V'+y+' h'+w+' V250 ';x+=w+3+rnd()*9}path+='L1440 250 Z';skyline.setAttribute('d',path);document.getElementById('lights').setAttribute('d',path);
 const canvas=document.getElementById('fireworks'),ctx=canvas.getContext('2d');let W,H,particles=[],last=0,enabled=false,audioCtx;const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -107,7 +108,7 @@ editor.close();document.getElementById('celebrate').click();
 const savedNode=document.getElementById('savedCelebration');
 if(savedNode){try{
 const saved=JSON.parse(savedNode.textContent);
-if(saved.readOnly){document.getElementById("edit").hidden=true;document.getElementById("share").hidden=true;document.getElementById("personal").inert=true;}
+if(saved.readOnly){document.getElementById("edit").hidden=true;document.getElementById("share").hidden=true;document.getElementById("makeVideo").hidden=true;document.getElementById("personal").inert=true;}
 document.getElementById('personName').value=saved.name||'';
 document.getElementById('personMessage').value=saved.message||'';
 if(saved.name){let d=document.getElementById('dedication');d.textContent='For '+saved.name+' ✨';d.hidden=false}
@@ -193,6 +194,98 @@ let tasks=[];if(!video.hidden&&video.getAttribute('src'))tasks.push(video.play()
 if(music.getAttribute('src'))tasks.push(music.play());
 Promise.allSettled(tasks).then(results=>{if(results.some(r=>r.status==='rejected'))alert('Media could not play. Try MP3 audio and an H.264 MP4 video, or use the player controls.')});
 };
+
+const videoBox=document.getElementById('videoExportBox'),videoStatus=document.getElementById('videoExportStatus');
+const recordButton=document.getElementById('recordGreeting'),sendButton=document.getElementById('sendGreeting'),downloadButton=document.getElementById('downloadGreeting');
+let greetingBlob=null,greetingUrl=null,greetingMime='',recording=null,recordFrame=0,recordTimer=0,exportAudio=null;
+const mediaSources=new WeakMap();
+function routeAudio(element,destination){
+ let source=mediaSources.get(element);
+ if(!source){source=exportAudio.createMediaElementSource(element);source.connect(exportAudio.destination);mediaSources.set(element,source)}
+ source.connect(destination);return source;
+}
+function clearGreeting(){if(greetingUrl)URL.revokeObjectURL(greetingUrl);greetingUrl=null;greetingBlob=null;sendButton.hidden=true;downloadButton.hidden=true}
+document.getElementById('makeVideo').onclick=()=>{
+ clearGreeting();recordButton.hidden=false;recordButton.disabled=false;
+ videoStatus.textContent='Create a greeting video with your message and selected media. Recording takes up to 20 seconds.';
+ videoBox.showModal();
+};
+function drawGreeting(ctx,canvas,elapsed){
+ const w=canvas.width,h=canvas.height;
+ let g=ctx.createLinearGradient(0,0,w,h);g.addColorStop(0,'#120b29');g.addColorStop(.55,'#69365e');g.addColorStop(1,'#110b25');ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
+ for(let i=0;i<80;i++){let x=(i*139.7)%w,y=(i*83.3)%h;ctx.globalAlpha=.45+.35*Math.sin(elapsed*2+i);ctx.fillStyle=i%3?'#fff1c5':'#e9a4f5';ctx.beginPath();ctx.arc(x,y,1+(i%3)*.6,0,Math.PI*2);ctx.fill()}ctx.globalAlpha=1;
+ ctx.textAlign='center';ctx.fillStyle='#ffe0a3';ctx.font='36px Georgia';ctx.fillText('Happy New Year 2027',w/2,62,w-32);
+ let name=document.getElementById('personName').value.trim();
+ if(name){ctx.font='bold 25px Georgia';ctx.fillText('For '+name,w/2,103,w-32)}
+ if(!video.hidden&&video.readyState>=2&&video.videoWidth){
+  let bw=w-48,bh=310,scale=Math.min(bw/video.videoWidth,bh/video.videoHeight),dw=video.videoWidth*scale,dh=video.videoHeight*scale;
+  ctx.drawImage(video,(w-dw)/2,135+(bh-dh)/2,dw,dh);
+ }
+ let msg=document.getElementById('personMessage').value.trim()||'May your year sparkle with joy, love, and unforgettable moments.';
+ ctx.font='21px Georgia';ctx.fillStyle='#fff1d9';
+ let lines=[],line='';for(let word of msg.split(/\s+/)){let next=line?line+' '+word:word;if(ctx.measureText(next).width>w-44&&line){lines.push(line);line=word}else line=next}if(line)lines.push(line);
+ let y=video.hidden?300:490;for(let l of lines.slice(0,7)){ctx.fillText(l,w/2,y,w-34);y+=27}
+ ctx.fillStyle='#ffd99a';ctx.font='15px Georgia';ctx.fillText('✧  A new beginning  ✧',w/2,h-22);
+}
+recordButton.onclick=async()=>{
+ if(!window.MediaRecorder||!HTMLCanvasElement.prototype.captureStream){videoStatus.textContent='Video export is unavailable in this browser. Try Chrome on Android or use Download HTML.';return}
+ const types=['video/mp4','video/webm;codecs=vp8,opus','video/webm;codecs=vp8','video/webm'];
+ const type=types.find(t=>MediaRecorder.isTypeSupported(t));
+ if(!type){videoStatus.textContent='This browser cannot record video. Try Chrome on Android.';return}
+ clearGreeting();recordButton.disabled=true;
+ let stream,destination,sourceVideo,sourceMusic,frameCanvas;
+ let wasVideoPaused=video.paused,wasMusicPaused=music.paused,videoLoop=video.loop;
+ function cleanup(){
+  cancelAnimationFrame(recordFrame);clearTimeout(recordTimer);
+  if(stream)stream.getTracks().forEach(t=>t.stop());
+  if(sourceVideo&&destination)try{sourceVideo.disconnect(destination)}catch(e){}
+  if(sourceMusic&&destination)try{sourceMusic.disconnect(destination)}catch(e){}
+  video.loop=videoLoop;if(wasVideoPaused)video.pause();if(wasMusicPaused)music.pause();
+  recording=null;recordButton.disabled=false;
+ }
+ try{
+  frameCanvas=document.createElement('canvas');frameCanvas.width=540;frameCanvas.height=760;
+  let ctx=frameCanvas.getContext('2d');
+  stream=frameCanvas.captureStream(24);
+  let hasVideo=!video.hidden&&!!video.getAttribute('src'),hasMusic=!!music.getAttribute('src');
+  if(hasVideo||hasMusic){
+   let AC=window.AudioContext||window.webkitAudioContext;if(!AC)throw Error('Audio recording unavailable');
+   if(!exportAudio)exportAudio=new AC();
+   let resume=exportAudio.resume();
+   destination=exportAudio.createMediaStreamDestination();
+   if(hasVideo&&!hasMusic)sourceVideo=routeAudio(video,destination);
+   if(hasMusic)sourceMusic=routeAudio(music,destination);
+   if(hasVideo){video.loop=true;video.currentTime=0}
+   if(hasMusic)music.currentTime=0;
+   let plays=[];if(hasVideo)plays.push(video.play());if(hasMusic)plays.push(music.play());
+   await Promise.all([resume,...plays]);
+   destination.stream.getAudioTracks().forEach(t=>stream.addTrack(t));
+  }
+  const chunks=[];let rec=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:1600000,audioBitsPerSecond:96000});
+  recording=rec;
+  rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+  rec.onerror=()=>{videoStatus.textContent='Recording failed on this device.';cleanup()};
+  rec.onstop=()=>{
+   cleanup();
+   greetingMime=rec.mimeType||type;greetingBlob=new Blob(chunks,{type:greetingMime});
+   if(!greetingBlob.size||greetingBlob.size>=10000000){videoStatus.textContent='Video could not be made under 10 MB. Try a shorter clip.';return}
+   greetingUrl=URL.createObjectURL(greetingBlob);
+   videoStatus.textContent='Ready! '+(greetingBlob.size/1000000).toFixed(2)+' MB. Share or download your greeting.';
+   sendButton.hidden=false;downloadButton.hidden=false;recordButton.hidden=true;
+  };
+  let start=performance.now();drawGreeting(ctx,frameCanvas,0);rec.start(1000);
+  function render(now){let elapsed=(now-start)/1000;drawGreeting(ctx,frameCanvas,elapsed);videoStatus.textContent='Recording… '+Math.max(0,Math.ceil(20-elapsed))+'s remaining';recordFrame=requestAnimationFrame(render)}
+  recordFrame=requestAnimationFrame(render);
+  recordTimer=setTimeout(()=>{if(rec.state==='recording')rec.stop()},20000);
+ }catch(e){cleanup();videoStatus.textContent='Recording could not start. Try Chrome and MP4 video / MP3 audio.'}
+};
+function greetingFile(){return new File([greetingBlob],greetingMime.includes('mp4')?'New-Year-Greeting.mp4':'New-Year-Greeting.webm',{type:greetingMime.split(';')[0]})}
+downloadButton.onclick=()=>{if(!greetingUrl)return;let a=document.createElement('a');a.href=greetingUrl;a.download=greetingMime.includes('mp4')?'New-Year-Greeting.mp4':'New-Year-Greeting.webm';document.body.appendChild(a);a.click();a.remove()};
+sendButton.onclick=async()=>{if(!greetingBlob)return;try{let f=greetingFile();if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:'Happy New Year'});return}}catch(e){if(e.name==='AbortError')return}downloadButton.click()};
+document.getElementById('closeVideoExport').onclick=()=>videoBox.close();
+videoBox.addEventListener('cancel',e=>{if(recording){e.preventDefault();videoStatus.textContent='Please wait for recording to finish.'}});
+videoBox.addEventListener('close',()=>{if(!recording)clearGreeting()});
+
 const intro=document.getElementById('intro');
 document.getElementById('replay').onclick=()=>{intro.style.animation='none';intro.hidden=false;void intro.offsetWidth;intro.style.animation='';document.getElementById('celebrate').click()};
 intro.addEventListener('animationend',e=>{if(e.target===intro&&e.animationName==='introExit')intro.hidden=true});
